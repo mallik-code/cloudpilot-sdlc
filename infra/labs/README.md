@@ -6,7 +6,7 @@ The theory and the full lab list are in the [load balancer guide](../../docs/inf
 | Lab | Topic | Status |
 |---|---|---|
 | [lab-01-global-alb](lab-01-global-alb/) | Global external ALB, serverless NEGs, path routing, ingress lock, LB logs | ready |
-| lab-02 | HTTPS, managed certificate, HTTP→HTTPS redirect, SSL policy | planned |
+| [lab-02-https](lab-02-https/) | HTTPS, managed certificate, HTTP→HTTPS redirect, SSL policy, HTTP/3 | ready |
 | lab-03 | Advanced routing: header/query rules, rewrites, weighted split, fault injection | planned |
 | lab-04 | Multi-region failover and outlier detection | planned |
 | lab-05 | Cloud CDN, Cloud Armor, IAP | planned |

@@ -7,6 +7,13 @@ set -euo pipefail
 source "$(dirname "$0")/../lib.sh"
 lab_preflight "lab-01-global-alb (down)"
 
+# Lab 2's HTTPS frontend uses lab1-map and lab1-ip, so it has to go first.
+if exists g compute target-https-proxies describe lab2-https-proxy --global || \
+   exists g compute url-maps describe lab2-redirect-map --global; then
+  step "Lab 2 is built on lab 1: tearing it down first"
+  CONFIRM=yes "$(dirname "$0")/../lab-02-https/down.sh"
+fi
+
 step "Frontend"
 delete_if_exists "compute forwarding-rules" lab1-http-fr --global
 delete_if_exists "compute target-http-proxies" lab1-http-proxy --global
