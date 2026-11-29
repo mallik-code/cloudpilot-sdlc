@@ -20,7 +20,18 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.13-slim AS runtime
-RUN useradd --create-home --uid 10001 app
+# Harden the runtime image:
+# - apply Debian security updates published after the base image was built
+# - remove pip/ensurepip: never used at runtime, and they bundle their own libraries
+#   (msgpack, urllib3, ...) that show up as vulnerabilities in image scans
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/python3.13/site-packages/pip \
+              /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
+              /usr/local/lib/python3.13/ensurepip \
+              /usr/local/bin/pip* \
+    && useradd --create-home --uid 10001 app
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

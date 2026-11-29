@@ -32,6 +32,12 @@ repos:
     hooks:
       - id: gitleaks
 
+  # --- GitHub Actions workflows: catch syntax and expression errors before pushing ---
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
   # --- Python: lint, format, types ------------------------------------------------
   # Run from the service's locked environment (uv.lock), so pre-commit, your editor
   # and CI all use exactly the same ruff and mypy versions and settings.
