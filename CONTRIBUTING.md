@@ -1,7 +1,8 @@
 # Contributing
 
 How work flows in this repo. Short on purpose: each rule here is either enforced by a tool
-or explained by why it exists.
+or explained by why it exists. Longer explanations and lessons learned are in
+[docs/workflow.md](docs/workflow.md) and [docs/ci-cd.md](docs/ci-cd.md).
 
 ## The flow
 
