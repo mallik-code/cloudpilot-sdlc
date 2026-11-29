@@ -21,7 +21,7 @@ services/
 |---|---|---|---|
 | 1 | Echo service: FastAPI, tests, lint, types, container | [#2](https://github.com/mallik-code/cloudpilot-sdlc/issues/2) | ✅ |
 | 2 | Repo foundations: PR flow, pre-commit, Dependabot, templates | [#3](https://github.com/mallik-code/cloudpilot-sdlc/issues/3) | ✅ |
-| 3 | CI with GitHub Actions, security scanning, protected `main` | [#4](https://github.com/mallik-code/cloudpilot-sdlc/issues/4) | 🔄 |
+| 3 | CI with GitHub Actions, security scanning, protected `main` | [#4](https://github.com/mallik-code/cloudpilot-sdlc/issues/4) | ✅ |
 | 4 | CD to Cloud Run: Workload Identity Federation (no keys), Artifact Registry | [#5](https://github.com/mallik-code/cloudpilot-sdlc/issues/5) | |
 | 5 | Load balancer labs (external + internal), scripted up/down | [#6](https://github.com/mallik-code/cloudpilot-sdlc/issues/6) | |
 | 6 | Infrastructure as Code (Terraform) | [#7](https://github.com/mallik-code/cloudpilot-sdlc/issues/7) | |
