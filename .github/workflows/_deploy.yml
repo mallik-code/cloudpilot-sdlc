@@ -1,0 +1,103 @@
+# Reusable deploy workflow: rolls ONE already-built image out to every service/region
+# of one environment. Called by cd.yml for dev, then prod. Same code path for both,
+# so prod never runs a deploy procedure that dev hasn't just exercised.
+#
+# Progressive rollout per service:
+#   1. deploy a new revision with NO traffic, reachable only at a tag URL
+#   2. smoke-test that tag URL (health + /version must report this exact commit)
+#   3. only then move 100% of traffic to it
+# If step 2 fails, users never see the new revision.
+
+name: Deploy (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment (dev | prod); selects the GCP project via its variables
+        required: true
+        type: string
+      image:
+        description: Image reference pinned by digest (repo@sha256:...)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: ${{ inputs.environment }} / ${{ matrix.service }} (${{ matrix.region }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write # request the GitHub OIDC token that WIF exchanges
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { service: svc-a, region: us-central1 }
+          - { service: svc-a, region: europe-west1 }
+          - { service: svc-b, region: us-central1 }
+    env:
+      SERVICE: ${{ matrix.service }}
+      REGION: ${{ matrix.region }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      IMAGE: ${{ inputs.image }}
+      ENVIRONMENT: ${{ inputs.environment }}
+    steps:
+      - name: Authenticate to Google Cloud (keyless, via WIF)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy revision with no traffic
+        id: deploy
+        env:
+          RUNTIME_SA: ${{ vars.GCP_RUNTIME_SA }}
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          gcloud run deploy "$SERVICE" \
+            --project="$PROJECT" --region="$REGION" --image="$IMAGE" \
+            --service-account="$RUNTIME_SA" \
+            --no-traffic --tag="$TAG" \
+            --cpu=1 --memory=512Mi --concurrency=80 --cpu-boost \
+            --min-instances=0 --max-instances=2 \
+            --labels="app=cloudpilot,env=$ENVIRONMENT,git-sha=${GITHUB_SHA::7}" \
+            --quiet
+          URL="$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" \
+            --format=json | jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test the tagged revision
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$URL/health"
+          echo
+          VERSION="$(curl -fsS "$URL/version")"
+          echo "$VERSION"
+          echo "$VERSION" | jq -e --arg sha "$GITHUB_SHA" '.git_sha == $sha' > /dev/null \
+            || { echo "::error::/version does not report $GITHUB_SHA"; exit 1; }
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/anything?status=418")" = 418
+
+      - name: Shift 100% of traffic to the new revision
+        env:
+          TAG: ${{ steps.deploy.outputs.tag }}
+        run: |
+          gcloud run services update-traffic "$SERVICE" \
+            --project="$PROJECT" --region="$REGION" --to-tags="$TAG=100" --quiet
+          LIVE="$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" \
+            --format='value(status.url)')"
+          {
+            echo "### $ENVIRONMENT / $SERVICE ($REGION)"
+            echo "- revision tag: \`$TAG\`"
+            echo "- live URL: $LIVE"
+            echo "- image: \`$IMAGE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
