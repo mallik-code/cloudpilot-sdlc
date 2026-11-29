@@ -16,7 +16,8 @@ Step 6 moves all of this into Terraform.
                                   ▼
    github-deployer@<project>  ── roles/run.developer (project)
                               ── roles/iam.serviceAccountUser (on echo-runtime only)
-                              ── roles/artifactregistry.writer (dev registry, dev only)
+                              ── roles/artifactregistry.writer (dev registry; dev deployer)
+                              ── roles/artifactregistry.reader (dev registry; prod deployer)
                                   │ deploys revisions that run as
                                   ▼
    echo-runtime@<project>     ── no roles at all
@@ -25,7 +26,7 @@ Step 6 moves all of this into Terraform.
 | Resource | dev (`cloudpilot-dev-r3lx`) | prod (`cloudpilot-prod-r3lx`) |
 |---|---|---|
 | WIF pool + provider | trusts environment `dev` only | trusts environment `prod` only |
-| Artifact Registry `cloudpilot` | ✅ immutable tags | – (prod's Cloud Run agent pulls from dev) |
+| Artifact Registry `cloudpilot` | ✅ immutable tags | – (prod's deployer **and** Cloud Run agent read from dev) |
 | Cloud Run `svc-a` | us-central1, europe-west1 | us-central1, europe-west1 |
 | Cloud Run `svc-b` | us-central1 | us-central1 |
 
