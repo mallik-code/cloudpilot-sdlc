@@ -15,8 +15,13 @@ name: CD
 on:
   push:
     branches: [main]
+    # Only changes that can alter the image or the rollout. Docs and tests aren't in the
+    # image (see services/echo/.dockerignore), so changing them must not redeploy.
+    # Order matters: a later "!" pattern excludes what an earlier pattern included.
     paths:
       - "services/echo/**"
+      - "!services/echo/**/*.md"
+      - "!services/echo/tests/**"
       - ".github/workflows/cd.yml"
       - ".github/workflows/_deploy.yml"
   workflow_dispatch:

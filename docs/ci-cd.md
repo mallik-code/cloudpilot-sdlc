@@ -70,7 +70,9 @@ There are no bypass actors, so the rules apply to admins too. A direct push is r
 ## CD: after merge
 
 Workflow [`cd.yml`](../.github/workflows/cd.yml) runs on pushes to `main` that touch
-`services/echo/**` or the CD workflows, or by hand (**Run workflow**).
+`services/echo/**` (except Markdown files and `tests/`, which aren't in the image) or the CD
+workflows. It can also be started by hand (**Run workflow**). A docs-only or test-only merge
+doesn't deploy.
 
 1. **Build once**: the image is built in the `dev` environment, pushed to Artifact Registry tagged
    with the git SHA, and passed on **by digest**. The git SHA and build time are baked in, so
