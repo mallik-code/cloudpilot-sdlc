@@ -1,0 +1,225 @@
+# Continuous Integration: runs on every PR to main and every push to main.
+#
+# Design notes (each is a lesson in itself):
+# - Path filtering happens INSIDE the workflow (the `changes` job), not with `on.paths`.
+#   A required check that never starts blocks the PR forever; a job that is skipped
+#   reports "skipped", and the `ci-result` gate treats skipped as OK.
+# - `ci-result` is the ONLY check the ruleset requires. Adding or renaming jobs later
+#   doesn't require editing the ruleset.
+# - Third-party actions are pinned to a full commit SHA (tags can be moved by an attacker).
+#   Dependabot keeps the SHAs and their version comments up to date.
+# - Default token permissions are read-only; jobs ask for more only when needed.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Container tools pinned by digest, for the same reason actions are pinned by SHA.
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
+
+jobs:
+  # ---------------------------------------------------------------- what changed?
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      echo: ${{ steps.filter.outputs.echo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            echo:
+              - 'services/echo/**'
+              - '.github/workflows/ci.yml'
+
+  # ---------------------------------------------------------------- repo-wide checks
+  hygiene:
+    name: Hygiene and secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history, so gitleaks can scan every commit
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      # Same hooks as on your machine, minus:
+      #   no-commit-to-branch  - would fail every push to main, by design
+      #   gitleaks             - the pre-commit hook only scans staged files; full scan below
+      #   *-echo               - ruff/mypy run in the echo-quality job with richer output
+      - name: pre-commit (all files)
+        env:
+          SKIP: no-commit-to-branch,gitleaks,ruff-echo,ruff-format-echo,mypy-echo
+        run: uvx pre-commit run --all-files --show-diff-on-failure
+
+      # safe.directory: the container user differs from the checkout owner, and git
+      # refuses to read repositories owned by someone else unless told it's safe.
+      - name: gitleaks (full git history)
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git /repo --redact --verbose --exit-code 1
+
+  # ---------------------------------------------------------------- echo service
+  echo-quality:
+    name: echo / lint, types, tests
+    needs: changes
+    if: needs.changes.outputs.echo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/echo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/echo/uv.lock
+
+      - name: Install (locked)
+        run: uv sync --frozen
+
+      - name: ruff check
+        run: uv run --frozen ruff check --output-format=github .
+
+      - name: ruff format
+        run: uv run --frozen ruff format --check --diff .
+
+      - name: mypy (strict)
+        run: uv run --frozen mypy src tests
+
+      - name: pytest + coverage gate
+        run: uv run --frozen pytest --cov-report=xml --cov-report=term --junitxml=junit.xml
+
+      - name: Coverage summary
+        if: always()
+        run: |
+          {
+            echo "### echo-service coverage"
+            echo '```'
+            uv run --frozen coverage report --format=text --skip-covered --skip-empty || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  echo-image:
+    name: echo / image build and scan
+    needs: changes
+    if: needs.changes.outputs.echo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # upload Trivy results to the Security tab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image (not pushed; CD does that in step 4)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/echo
+          push: false
+          load: true
+          tags: echo-service:ci
+          cache-from: type=gha,scope=echo
+          cache-to: type=gha,mode=max,scope=echo
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name echo -p 8080:8080 -e SERVICE_NAME=ci echo-service:ci
+          for _ in $(seq 1 20); do curl -fsS localhost:8080/health && break; sleep 1; done
+          curl -fsS localhost:8080/health | grep -q '"status":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'localhost:8080/x?status=418')" = 418
+          docker logs echo | head -5
+          docker rm -f echo
+
+      # Both Trivy runs share a cache dir, so the vulnerability DB downloads once.
+      - name: Trivy scan (report to Security tab)
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$TRIVY_IMAGE" \
+            image --format sarif --output /out/trivy.sarif --ignore-unfixed echo-service:ci
+
+      - name: Upload Trivy SARIF
+        if: always() && hashFiles('trivy.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-echo-image
+
+      - name: Trivy gate (fail on fixable HIGH/CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$TRIVY_IMAGE" \
+            image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 echo-service:ci
+
+  # ---------------------------------------------------------------- supply chain
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write # post a summary comment when it fails
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  # ---------------------------------------------------------------- the single required check
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, hygiene, echo-quality, echo-image, dependency-review]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail if any job failed or was cancelled (skipped is fine)
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "Job results: $RESULTS"
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then
+            echo "::error::One or more CI jobs failed or were cancelled."
+            exit 1
+          fi
