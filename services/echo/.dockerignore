@@ -9,7 +9,6 @@ tests/
 .env
 .env.*
 *.md
-!README.md
 Dockerfile
 .dockerignore
 .gcloudignore
