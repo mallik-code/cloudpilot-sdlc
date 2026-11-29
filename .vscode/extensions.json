@@ -1,0 +1,14 @@
+{
+  // VS Code suggests these when someone opens the repo.
+  "recommendations": [
+    "ms-python.python",
+    "charliermarsh.ruff",
+    "ms-python.mypy-type-checker",
+    "editorconfig.editorconfig",
+    "github.vscode-github-actions",
+    "github.vscode-pull-request-github",
+    "redhat.vscode-yaml",
+    "hashicorp.terraform",
+    "googlecloudtools.cloudcode"
+  ]
+}

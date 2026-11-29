@@ -1,0 +1,41 @@
+# Dependabot opens PRs to keep dependencies current and patched.
+# Updates are grouped to keep the PR count low; security fixes still arrive on their own.
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /services/echo
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(deps)"
+    labels: [dependencies, "area: service"]
+    groups:
+      python-runtime:
+        dependency-type: production
+        update-types: [minor, patch]
+      python-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /services/echo
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(deps)"
+    labels: [dependencies, "area: service"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "ci(deps)"
+    labels: [dependencies, "area: ci-cd"]
+    groups:
+      actions:
+        patterns: ["*"]

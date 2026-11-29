@@ -1,0 +1,41 @@
+name: Feature / task
+description: New capability, improvement or piece of roadmap work
+title: "feat: "
+labels: []
+projects: ["mallik-code/3"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What outcome do we want, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      description: Checklist of the work. GitHub tracks the progress on the board card.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable conditions that prove this is done.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [service, github, ci-cd, gcp, iac, ai]
+    validations:
+      required: true
+  - type: textarea
+    id: learn
+    attributes:
+      label: You will learn
+      description: Optional, for learning-focused work.

@@ -1,0 +1,45 @@
+name: Bug
+description: Something behaves differently from what it should
+title: "fix: "
+labels: [bug]
+projects: ["mallik-code/3"]
+body:
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include the request, response, status code or log line.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [local, Cloud Run (dev), Cloud Run (prod), CI]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `GET /version` (git SHA), if deployed.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / trace ID
+      description: Remove secrets and tokens before pasting.
+      render: shell

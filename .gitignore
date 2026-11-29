@@ -21,7 +21,10 @@ build/
 service-account*.json
 
 # Editors / OS
-.vscode/
+# Share workspace settings and extension recommendations; keep everything else local.
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db

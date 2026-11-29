@@ -1,0 +1,33 @@
+{
+  // Shared workspace settings. Personal preferences belong in your user settings.
+
+  // Hide generated folders from the Explorer and from search results.
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/.mypy_cache": true,
+    "**/.ruff_cache": true
+  },
+  "search.exclude": {
+    "**/.venv": true
+  },
+
+  // Python: use the service's uv environment, format and fix with ruff on save.
+  "python.defaultInterpreterPath": "${workspaceFolder}/services/echo/.venv/Scripts/python.exe",
+  "python.testing.pytestEnabled": true,
+  "python.testing.cwd": "${workspaceFolder}/services/echo",
+  "python.testing.pytestArgs": ["tests", "--no-cov"],
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
+    }
+  },
+  "mypy-type-checker.cwd": "${workspaceFolder}/services/echo",
+
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true
+}

@@ -1,0 +1,40 @@
+name: GCP lab
+description: A hands-on lab, e.g. a load balancer feature to build, observe and tear down
+title: "lab: "
+labels: ["area: gcp"]
+projects: ["mallik-code/3"]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: Feature under test
+      placeholder: e.g. URL map weighted traffic split
+    validations:
+      required: true
+  - type: textarea
+    id: hypothesis
+    attributes:
+      label: What I expect to observe
+      description: Write the prediction first, then check it against reality.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      value: |
+        - [ ] `up` script
+        - [ ] Observe (curl / logs / metrics)
+        - [ ] `down` script; confirm no forwarding rules left
+    validations:
+      required: true
+  - type: textarea
+    id: findings
+    attributes:
+      label: Findings
+      description: Fill in after the lab. What happened, surprises, gotchas.
+  - type: input
+    id: cost
+    attributes:
+      label: Estimated cost
+      placeholder: e.g. ~$0.10 (2 hours of one forwarding rule)

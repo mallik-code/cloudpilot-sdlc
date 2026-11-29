@@ -1,0 +1,8 @@
+# Code owners are requested for review automatically on matching PRs.
+# Later rules win. Once a ruleset requires code-owner review (step 3), these become mandatory.
+
+*                       @mallik-code
+
+# Pipeline and repo settings change how code reaches production: always owner-reviewed.
+/.github/               @mallik-code
+/.pre-commit-config.yaml @mallik-code

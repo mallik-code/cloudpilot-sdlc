@@ -1,0 +1,65 @@
+# Local quality and security gates, run on every commit.
+# Setup once per clone:   pre-commit install
+# Run on everything:       pre-commit run --all-files
+# CI (step 3) runs the same checks, so skipping them locally only delays the failure.
+
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+  # --- Basic file hygiene ---------------------------------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: \.(ps1|bat|cmd)$
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+      # Enforces the PR flow locally: you cannot commit straight to main.
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  # --- Secrets: block commits that contain credentials --------------------------
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  # --- Python: lint, format, types ------------------------------------------------
+  # Run from the service's locked environment (uv.lock), so pre-commit, your editor
+  # and CI all use exactly the same ruff and mypy versions and settings.
+  - repo: local
+    hooks:
+      - id: ruff-echo
+        name: ruff check (services/echo)
+        entry: uv --directory services/echo run --frozen ruff check --fix .
+        language: system
+        files: ^services/echo/.*\.py$
+        pass_filenames: false
+      - id: ruff-format-echo
+        name: ruff format (services/echo)
+        entry: uv --directory services/echo run --frozen ruff format .
+        language: system
+        files: ^services/echo/.*\.py$
+        pass_filenames: false
+      - id: mypy-echo
+        name: mypy (services/echo)
+        entry: uv --directory services/echo run --frozen mypy src tests
+        language: system
+        files: ^services/echo/.*\.py$
+        pass_filenames: false
+
+  # --- Commit messages must follow Conventional Commits -----------------------
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert]
