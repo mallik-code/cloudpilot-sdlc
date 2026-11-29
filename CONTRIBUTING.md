@@ -87,6 +87,24 @@ moves the failure later. If a hook is wrong, fix the hook in a PR.
 2. If the secret was ever pushed anywhere, **rotate it**. Deleting it from git is not enough.
 3. Only for a confirmed false positive: add `# gitleaks:allow` to that line and say why in the PR.
 
+## What runs on every PR (CI)
+
+| Workflow / job | Checks |
+|---|---|
+| CI → Hygiene and secrets | The pre-commit hooks above, plus a gitleaks scan of the **full git history** |
+| CI → echo / lint, types, tests | ruff, ruff format, mypy, pytest with the 90% coverage gate (only when `services/echo` changes) |
+| CI → echo / image build and scan | Docker build, container smoke test, Trivy scan (fails on fixable HIGH/CRITICAL) |
+| CI → Dependency review | Blocks PRs that add dependencies with known HIGH+ vulnerabilities |
+| CI → **CI result** | Gate job: the only check the ruleset requires; fails if any job above failed |
+| CodeQL | Static security analysis of the Python code and of the workflow files |
+
+`main` is protected by the [`protect-main` ruleset](.github/rulesets/README.md): changes only
+through PRs, `CI result` must pass, the branch must be up to date, and CodeQL must not report new
+high/critical alerts. These rules apply to admins too.
+
+If CI fails, open the failed job, fix the cause on your branch and push again. The PR re-runs
+automatically.
+
 ## Tests and quality bar
 
 - New or changed behaviour comes with tests; the coverage gate is 90%.
