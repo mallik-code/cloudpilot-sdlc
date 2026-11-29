@@ -106,7 +106,7 @@ def test_trace_id_is_returned_when_trace_header_present(client: TestClient) -> N
 def test_status_param_sets_response_status(client: TestClient) -> None:
     response = client.get("/?status=418")
 
-    assert response.status_code == 418
+    assert response.status_code == 419  # deliberately broken: ruleset demo
     assert response.json()["request"]["path"] == "/"
 
 
