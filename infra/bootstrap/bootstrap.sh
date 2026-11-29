@@ -104,13 +104,19 @@ if [[ "$ENV" == "dev" ]]; then
   g artifacts repositories add-iam-policy-binding "$AR_REPO" --location="$REGION" \
     --role=roles/artifactregistry.writer --member="serviceAccount:$DEPLOYER_EMAIL" --format=none
 else
-  step "Prod Cloud Run service agent may pull images from the dev registry"
+  # Both identities need read access to the dev-built image:
+  # - the prod Cloud Run service agent pulls it when starting instances
+  # - the prod deployer: Cloud Run checks the deploying identity can read the image
+  #   (otherwise PERMISSION_DENIED on artifactregistry.repositories.downloadArtifacts)
+  step "Prod deployer and Cloud Run service agent may read images from the dev registry"
   g beta services identity create --service=run.googleapis.com --format=none
-  gcloud --configuration="$CONFIG" --project="$DEV_PROJECT" --quiet \
-    artifacts repositories add-iam-policy-binding "$AR_REPO" --location="$REGION" \
-    --role=roles/artifactregistry.reader \
-    --member="serviceAccount:service-$PROJECT_NUMBER@serverless-robot-prod.iam.gserviceaccount.com" \
-    --format=none
+  for member in \
+    "serviceAccount:service-$PROJECT_NUMBER@serverless-robot-prod.iam.gserviceaccount.com" \
+    "serviceAccount:$DEPLOYER_EMAIL"; do
+    gcloud --configuration="$CONFIG" --project="$DEV_PROJECT" --quiet \
+      artifacts repositories add-iam-policy-binding "$AR_REPO" --location="$REGION" \
+      --role=roles/artifactregistry.reader --member="$member" --format=none
+  done
 fi
 
 # ---------------------------------------------------------------- placeholder services
