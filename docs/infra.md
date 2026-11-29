@@ -57,9 +57,9 @@ flowchart LR
 
 | Identity | Roles | Why |
 |---|---|---|
-| `github-deployer@<project>` | `run.developer` (project), `iam.serviceAccountUser` on `echo-runtime` only, `artifactregistry.writer` on the registry (dev only) | Deploys code; can't change IAM or make services public |
+| `github-deployer@<project>` | `run.developer` (project), `iam.serviceAccountUser` on `echo-runtime` only, `artifactregistry.writer` on the registry (dev) or `artifactregistry.reader` on it (prod: Cloud Run checks the deployer can read the image) | Deploys code; can't change IAM or make services public |
 | `echo-runtime@<project>` | **none** | The service needs no GCP access, so a compromise can't reach anything |
-| Prod Cloud Run service agent | `artifactregistry.reader` on the dev registry | Lets prod pull the dev-built image |
+| Prod Cloud Run service agent | `artifactregistry.reader` on the dev registry | Pulls the dev-built image when starting prod instances |
 
 The WIF provider accepts a token only if `repository_id == 1476784950` **and**
 `environment == dev|prod` (one provider per project). The numeric repository ID survives renames;
