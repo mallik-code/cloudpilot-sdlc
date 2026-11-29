@@ -37,6 +37,13 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PORT=8080
+
+# Build provenance, baked into the image so /version reports what is actually running
+# wherever the image is promoted. Declared last so the layers above stay cacheable.
+ARG GIT_SHA=unknown
+ARG BUILD_TIME=unknown
+ENV GIT_SHA=$GIT_SHA \
+    BUILD_TIME=$BUILD_TIME
 USER app
 EXPOSE 8080
 CMD ["python", "-m", "echo_service"]

@@ -1,0 +1,118 @@
+# Continuous Delivery: build once, promote the same image through environments.
+#
+#   build ──► deploy dev ──► (approval) ──► deploy prod
+#
+# - Runs on pushes to main. main only receives PRs that passed CI (ruleset), so the
+#   commit being deployed is one CI has already verified.
+# - Keyless: GitHub's OIDC token is exchanged for a short-lived Google token through
+#   Workload Identity Federation. There are no service-account keys anywhere.
+# - The image is built ONCE and referenced by digest, so prod runs byte-for-byte
+#   what was smoke-tested in dev.
+# - The prod environment requires a reviewer's approval in the GitHub UI.
+
+name: CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/echo/**"
+      - ".github/workflows/cd.yml"
+      - ".github/workflows/_deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deployment half-way; queue the next one instead.
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev # the dev deployer identity is the only one allowed to push images
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image: ${{ steps.result.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud (keyless, via WIF)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+          token_format: access_token
+
+      - name: Log in to Artifact Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: us-central1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build metadata
+        id: meta
+        run: echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/echo
+          push: true
+          tags: ${{ vars.GCP_IMAGE_REPO }}:${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            BUILD_TIME=${{ steps.meta.outputs.build_time }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.build_time }}
+          cache-from: type=gha,scope=echo
+          cache-to: type=gha,mode=max,scope=echo
+          provenance: mode=max
+          sbom: true
+
+      - name: Image reference (by digest)
+        id: result
+        env:
+          REPO: ${{ vars.GCP_IMAGE_REPO }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "image=$REPO@$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "### Image" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`$REPO@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-dev:
+    name: Deploy dev
+    needs: build
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: dev
+      image: ${{ needs.build.outputs.image }}
+
+  deploy-prod:
+    name: Deploy prod
+    needs: [build, deploy-dev]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: prod
+      image: ${{ needs.build.outputs.image }}

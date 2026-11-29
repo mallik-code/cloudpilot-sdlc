@@ -27,6 +27,13 @@
   },
   "mypy-type-checker.cwd": "${workspaceFolder}/services/echo",
 
+  // Terminals opened in this repo use the `cloudpilot` gcloud configuration, so gcloud
+  // commands here can never hit another account's projects by accident.
+  // Other terminals keep whatever configuration is active globally.
+  "terminal.integrated.env.windows": { "CLOUDSDK_ACTIVE_CONFIG_NAME": "cloudpilot" },
+  "terminal.integrated.env.linux": { "CLOUDSDK_ACTIVE_CONFIG_NAME": "cloudpilot" },
+  "terminal.integrated.env.osx": { "CLOUDSDK_ACTIVE_CONFIG_NAME": "cloudpilot" },
+
   "files.eol": "\n",
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true

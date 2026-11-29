@@ -105,6 +105,26 @@ high/critical alerts. These rules apply to admins too.
 If CI fails, open the failed job, fix the cause on your branch and push again. The PR re-runs
 automatically.
 
+## What happens after merge (CD)
+
+Merging to `main` (when `services/echo/**` or the CD workflows change) runs **CD**:
+
+```
+build image once ──► deploy dev ──► ⏸ approval ──► deploy prod
+  (pushed by digest)   (3 services)    (you, in the      (same image)
+                                        Actions UI)
+```
+
+Each service rollout deploys a revision with **no traffic**, smoke-tests its tag URL (`/health`,
+and `/version` must report the merged commit), and only then moves 100% of traffic to it.
+
+To approve prod: open the CD run under **Actions**, click **Review deployments**, tick `prod`,
+then **Approve and deploy**. To roll back, see the
+[runbook](infra/bootstrap/README.md#rollback-runbook).
+
+Authentication is keyless (Workload Identity Federation). There are no GCP keys in GitHub
+secrets, and none should ever be added. See [infra/bootstrap](infra/bootstrap/README.md).
+
 ## Tests and quality bar
 
 - New or changed behaviour comes with tests; the coverage gate is 90%.
