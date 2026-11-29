@@ -2,7 +2,7 @@
 # Multi-stage build: uv resolves the locked dependencies in a builder stage, and the
 # runtime image gets only the virtualenv. No compilers, no uv, runs as a non-root user.
 
-FROM ghcr.io/astral-sh/uv:0.9.7 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
 FROM python:3.13-slim AS builder
 COPY --from=uv /uv /usr/local/bin/uv
