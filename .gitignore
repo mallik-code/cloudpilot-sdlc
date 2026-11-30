@@ -28,3 +28,13 @@ service-account*.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Node / frontend
+node_modules/
+services/fta-web/dist/
+services/fta-web/coverage/
+services/fta-web/playwright-report/
+services/fta-web/test-results/
+
+# Local PR descriptions (HatchPay rule 28: saved on disk, never committed)
+tickets/

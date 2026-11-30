@@ -15,9 +15,13 @@ for the workflow.
 | [docs/infra.md](docs/infra.md) | GCP: projects, identity/WIF, Cloud Run, costs, rollback, **load balancer guide** |
 | [docs/ci-cd.md](docs/ci-cd.md) | CI jobs, security scanning, protected `main`, CD and prod approvals |
 | [docs/workflow.md](docs/workflow.md) | Git/GitHub flow, local setup, hooks, lessons learned |
+| [docs/fta.md](docs/fta.md) | FTA Benefit Navigator: fta-service + fta-web, design, deploy, CI gates |
 
 ```
 services/echo/       FastAPI echo service, deployed to Cloud Run as svc-a and svc-b
+services/fta-service/ FTA origin-check API (FastAPI, rules engine, Gemini)
+services/fta-web/    FTA web app (React + Mantine, nginx)
+infra/fta/           FTA GCP bootstrap and local compose stack
 infra/bootstrap/     one-time GCP + GitHub setup (keyless deploy identities)
 .github/workflows/   CI, CodeQL, CD
 .github/rulesets/    branch protection for main, as code

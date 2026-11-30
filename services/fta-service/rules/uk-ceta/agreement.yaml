@@ -1,0 +1,20 @@
+# Agreement-wide origin parameters for the India-UK CETA.
+# ⚠️ UNVERIFIED (2026-11-30): every value below is an illustrative placeholder chosen to
+# exercise the engine. Before any real use, a second person must check each one against
+# the CETA origin chapter and record the page reference here (see rules/README.md).
+agreement: uk-ceta
+name: India-UK Comprehensive Economic and Trade Agreement
+rules_version: "2026.11-draft"
+verified: false
+verification_note: >-
+  Illustrative rules data for the proof of concept. Not yet checked against the
+  agreement text; results are for demonstration only.
+tolerance_percent: "10"
+tolerance_applies_to_excepted_materials: false
+cumulation_parties: [IN, GB]
+rvc_formula: "RVC = (FOB - VNM) / FOB x 100"
+source:
+  document: India-UK CETA, Chapter 3 (Rules of Origin)
+  annex: Origin chapter (tolerance and cumulation articles)
+  page: null
+  note: UNVERIFIED placeholder

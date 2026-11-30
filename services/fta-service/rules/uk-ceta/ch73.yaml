@@ -1,0 +1,31 @@
+# ⚠️ UNVERIFIED (2026-11-30): illustrative rules, not transcribed from Annex 3B.
+chapter: "73"
+rules:
+  - id: UKCETA-73-01
+    hs_from: "7301"
+    hs_to: "7326"
+    text: Change to a heading of Chapter 73 from any other heading.
+    source:
+      document: India-UK CETA
+      annex: Annex 3B, Product-Specific Rules, Chapter 73
+      page: null
+      note: UNVERIFIED placeholder
+    criteria:
+      type: CTH
+  - id: UKCETA-73-02
+    hs_from: "731815"
+    hs_to: "731816"
+    text: >-
+      Change to subheading 7318.15 or 7318.16 from any other subheading, provided
+      the regional value content is not less than 40 percent.
+    source:
+      document: India-UK CETA
+      annex: Annex 3B, Product-Specific Rules, Chapter 73
+      page: null
+      note: UNVERIFIED placeholder
+    criteria:
+      type: ALL
+      criteria:
+        - type: CTSH
+        - type: RVC
+          min_percent: "40"

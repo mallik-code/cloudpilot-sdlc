@@ -1,0 +1,35 @@
+# Local FTA stack: API (memory store, fake model, dev sign-in) + web.
+#   docker compose -f infra/fta/compose.yaml up --build
+# Web: http://localhost:5174  API: http://localhost:8080/docs
+name: fta
+services:
+  fta-service:
+    build: ../../services/fta-service
+    environment:
+      ENVIRONMENT: local
+      AUTH_MODE: dev
+      STORE_BACKEND: memory
+      BLOB_BACKEND: memory
+      AI_BACKEND: fake
+      ALLOWED_ORIGINS: '["http://localhost:5174","http://localhost:5173"]'
+      RATE_LIMIT_PER_MINUTE: "600"
+      RATE_LIMIT_BURST: "100"
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  fta-web:
+    build: ../../services/fta-web
+    environment:
+      API_BASE_URL: http://localhost:8080
+      AUTH_MODE: dev
+      ENVIRONMENT: local
+    ports:
+      - "5174:8080"
+    depends_on:
+      fta-service:
+        condition: service_healthy
