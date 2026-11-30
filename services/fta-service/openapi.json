@@ -1,0 +1,4545 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FTA Benefit Navigator API",
+    "description": "Origin checks for India-UK CETA exports. AI may suggest an HS code or read a document; it never decides origin. Every verdict comes from deterministic code applying versioned rules to confirmed inputs, and is indicative only, for expert review, not a certificate of origin.\n\nEvery response is an envelope `{data, meta}`; failures set `data: null` and `meta.error_code`. Send `trace-id` (UUID) to correlate logs.",
+    "contact": {
+      "name": "FTA Benefit Navigator team"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This service"
+    }
+  ],
+  "paths": {
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "exporter"
+        ],
+        "summary": "Get my exporter profile",
+        "description": "Return the caller's exporter profile, creating it on first sign-in.\n\n## Business Rules\n- One exporter account per signed-in user; the id comes from the token.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED: missing or invalid token.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/me -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getExporterProfile",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ExporterView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "exporter"
+        ],
+        "summary": "Update my exporter profile",
+        "description": "Update the caller's business name and/or Importer-Exporter Code.\n\n## Business Rules\n- Only fields sent are changed. The IEC appears on the DGFT hand-off.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 422 VALIDATION_ERROR (IEC must be 10 letters/digits).\n\n## Example Usage\n```\ncurl -X PATCH {{fta_svc_domain}}/v1/me -H \"Authorization: Bearer {{id_token}}\" \\\n  -H \"Content-Type: application/json\" -d '{\"name\": \"Asha Garments\"}'\n```",
+        "operationId": "updateExporterProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateExporterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ExporterView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/products": {
+      "get": {
+        "tags": [
+          "products"
+        ],
+        "summary": "List my products",
+        "description": "List the signed-in exporter's products, newest first (FR-1).\n\n## Business Rules\n- Only the caller's products; deleted products are excluded.\n- Each item carries `latest_verdict` and `next_step` for the products table.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 422 VALIDATION_ERROR on a malformed cursor or limit.\n\n## Example Usage\n```\ncurl \"{{fta_svc_domain}}/v1/products?limit=20\" -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "listProducts",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor from the previous page's `next_cursor`",
+              "examples": [
+                "bzo1MA=="
+              ],
+              "title": "Cursor"
+            },
+            "description": "Cursor from the previous page's `next_cursor`"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum items to return",
+              "examples": [
+                50
+              ],
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Maximum items to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Page_ProductView__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Create a product",
+        "description": "Create a product for the signed-in exporter (FR-1).\n\n## Business Rules\n- FOB and ex-works values are positive INR amounts with at most 2 decimals.\n- Ex-works must not be more than FOB. Destination is the UK.\n- A declared HS code is stored but not treated as confirmed.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 422 VALIDATION_ERROR with one entry per bad field.\n\n## Example Usage\n```\ncurl -X POST {{fta_svc_domain}}/v1/products -H \"Authorization: Bearer {{id_token}}\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\": \"Men'\"'\"'s trousers\", \"description\": \"Woven cotton trousers\",\n       \"fob_inr\": \"900.00\", \"ex_works_inr\": \"850.00\"}'\n```",
+        "operationId": "createProduct",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ProductView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/products/{product_id}": {
+      "get": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Get a product",
+        "description": "Return one of the caller's products.\n\n## Business Rules\n- Another exporter's product returns 404, exactly like a missing one.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND; 422 VALIDATION_ERROR on a malformed id.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/products/{{product_id}} -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getProductById",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ProductView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Update a product",
+        "description": "Change some of a product's fields (FR-1).\n\n## Business Rules\n- Only fields sent are changed; an empty body changes nothing.\n- Ex-works must stay at or below FOB after the change.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND; 422 VALIDATION_ERROR.\n\n## Example Usage\n```\ncurl -X PATCH {{fta_svc_domain}}/v1/products/{{product_id}} \\\n  -H \"Authorization: Bearer {{id_token}}\" -H \"Content-Type: application/json\" \\\n  -d '{\"fob_inr\": \"950.00\"}'\n```",
+        "operationId": "updateProduct",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ProductView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "products"
+        ],
+        "summary": "Delete a product",
+        "description": "Delete a product. Its stored assessments are kept for the audit trail.\n\n## Business Rules\n- Soft delete: the product disappears from lists and returns 404 afterwards.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND.\n\n## Example Usage\n```\ncurl -X DELETE {{fta_svc_domain}}/v1/products/{{product_id}} \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "deleteProduct",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/products/{product_id}/audit-events": {
+      "get": {
+        "tags": [
+          "products"
+        ],
+        "summary": "List a product's audit trail",
+        "description": "Return the append-only audit trail, oldest first (FR-8).\n\n## Business Rules\n- Records inputs, AI suggestions, human confirmations and verdicts.\n- Holds no prices or supplier names.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/products/{{product_id}}/audit-events \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "listAuditEvents",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_AuditEventView__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/products/{product_id}/bom": {
+      "get": {
+        "tags": [
+          "bom"
+        ],
+        "summary": "Get the bill of materials",
+        "description": "Return the product's current bill of materials (FR-2).\n\n## Business Rules\n- Lines are in upload order; values are INR.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/products/{{product_id}}/bom \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getBom",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BomView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bom"
+        ],
+        "summary": "Upload and validate a BOM file",
+        "description": "Upload and validate a BOM; save it unless `dry_run` is true (FR-2).\n\n## Business Rules\n- Columns: material, hs_code, quantity, value_inr, origin_country, supplier,\n  origin_evidence, declaration_expiry. Every row is validated.\n- `dry_run=true` returns parsed rows and row-level errors without saving.\n- Saving replaces the whole BOM and is refused while any row has an error.\n- Unknown origin or missing evidence is allowed; the check treats it as\n  non-originating.\n\n## Error Scenarios\n- 400 UNSUPPORTED_FILE_TYPE; 404 NOT_FOUND; 413 PAYLOAD_TOO_LARGE;\n  422 BOM_HAS_ERRORS (save attempted with row errors, see `meta.errors`).\n\n## Example Usage\n```\ncurl -X POST \"{{fta_svc_domain}}/v1/products/{{product_id}}/bom?dry_run=true\" \\\n  -H \"Authorization: Bearer {{id_token}}\" -F \"file=@bom.csv;type=text/csv\"\n```",
+        "operationId": "uploadBom",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          },
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Validate and preview without saving",
+              "examples": [
+                true
+              ],
+              "default": false,
+              "title": "Dry Run"
+            },
+            "description": "Validate and preview without saving"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_uploadBom"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BomUploadResult_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not applicable in the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "bom"
+        ],
+        "summary": "Replace the BOM with confirmed lines",
+        "description": "Replace the BOM with lines the exporter entered or confirmed (FR-2, FR-11).\n\n## Business Rules\n- Used to save lines confirmed from document extraction or edited in the app.\n- HS codes must be in the HS nomenclature.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND; 422 VALIDATION_ERROR (`lines.N.field`).\n\n## Example Usage\n```\ncurl -X PUT {{fta_svc_domain}}/v1/products/{{product_id}}/bom \\\n  -H \"Authorization: Bearer {{id_token}}\" -H \"Content-Type: application/json\" \\\n  -d '{\"lines\": [{\"material\": \"Zip\", \"hs_code\": \"960711\", \"quantity\": \"1\",\n       \"value_inr\": \"22.00\", \"origin_country\": \"CN\"}]}'\n```",
+        "operationId": "replaceBom",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceBomRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BomView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/classify": {
+      "post": {
+        "tags": [
+          "classification"
+        ],
+        "summary": "Suggest HS codes",
+        "description": "Suggest up to three HS6 codes with confidence and a reason (FR-3).\n\n## Business Rules\n- Codes not in the HS nomenclature are dropped.\n- Confidence below the threshold (0.7) means \"ask an expert\".\n- The suggestion is stored; nothing is chosen until `PUT .../hs`.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND (product_id); 422 VALIDATION_ERROR;\n  429 RATE_LIMITED; 503 UPSTREAM_UNAVAILABLE (model unavailable).\n\n## Example Usage\n```\ncurl -X POST {{fta_svc_domain}}/v1/classify -H \"Authorization: Bearer {{id_token}}\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"description\": \"Men'\"'\"'s woven cotton trousers\"}'\n```",
+        "operationId": "classifyDescription",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ClassifyResponse_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/products/{product_id}/hs": {
+      "put": {
+        "tags": [
+          "classification"
+        ],
+        "summary": "Confirm the product's HS code",
+        "description": "Record the HS code a person chose, with who and when (FR-3, FR-8).\n\n## Business Rules\n- `source=ai_suggestion` requires `suggestion_id`, and the code must be one\n  of that suggestion's candidates. `source=manual` accepts any valid HS6.\n- No AI output reaches the origin check without this confirmation.\n\n## Error Scenarios\n- 400 HS_CODE_UNKNOWN / HS_CODE_NOT_SUGGESTED; 404 NOT_FOUND;\n  422 VALIDATION_ERROR.\n\n## Example Usage\n```\ncurl -X PUT {{fta_svc_domain}}/v1/products/{{product_id}}/hs \\\n  -H \"Authorization: Bearer {{id_token}}\" -H \"Content-Type: application/json\" \\\n  -d '{\"hs6\": \"620342\", \"source\": \"manual\"}'\n```",
+        "operationId": "confirmHsCode",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmHsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ProductView_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not applicable in the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rules/{agreement}/{hs6}": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Get the product-specific rule",
+        "description": "Return the rule for an HS code: text, criteria and source (FR-4).\n\n## Business Rules\n- The most specific rule covering the code applies.\n- `is_verified=false` means the rules data has not been checked against the\n  agreement text yet.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND (no rule); 422 VALIDATION_ERROR.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/rules/uk-ceta/620342 -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getRule",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agreement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{2,32}$",
+              "description": "Agreement id",
+              "examples": [
+                "uk-ceta"
+              ],
+              "title": "Agreement"
+            },
+            "description": "Agreement id"
+          },
+          {
+            "name": "hs6",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{6}$",
+              "description": "Six-digit HS code",
+              "examples": [
+                "620342"
+              ],
+              "title": "Hs6"
+            },
+            "description": "Six-digit HS code"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RuleView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/products/{product_id}/assessments": {
+      "post": {
+        "tags": [
+          "assessments"
+        ],
+        "summary": "Run the origin check",
+        "description": "Run the deterministic origin check and store the result (FR-5, FR-6).\n\n## Business Rules\n- Needs a confirmed HS code and a saved BOM.\n- Verdict is QUALIFIES, DOES_NOT_QUALIFY or INSUFFICIENT_EVIDENCE; a\n  negative verdict is still a 201/200 success.\n- Materials without origin evidence are treated as non-originating.\n- A repeated `Idempotency-Key` within 24 hours returns the original result\n  with status 200.\n\n## Error Scenarios\n- 400 HS_CODE_NOT_CONFIRMED / BOM_MISSING / RULE_NOT_FOUND; 404 NOT_FOUND;\n  409 IDEMPOTENCY_IN_PROGRESS; 422 VALIDATION_ERROR (key format).\n\n## Example Usage\n```\ncurl -X POST {{fta_svc_domain}}/v1/products/{{product_id}}/assessments \\\n  -H \"Authorization: Bearer {{id_token}}\" -H \"Idempotency-Key: {{$guid}}\"\n```",
+        "operationId": "runAssessment",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{8,128}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Client-generated key; a repeat within 24 hours returns the original result",
+              "examples": [
+                "9b2f6a1e-3c4d-4e5f-a6b7-c8d9e0f1a2b3"
+              ],
+              "title": "Idempotency-Key"
+            },
+            "description": "Client-generated key; a repeat within 24 hours returns the original result"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Assessment_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not applicable in the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "assessments"
+        ],
+        "summary": "List a product's assessments",
+        "description": "List past assessments, newest first, with version stamps (FR-8, UI-11).\n\n## Business Rules\n- Each row shows the rules and engine versions it was produced with.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND; 422 VALIDATION_ERROR.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/products/{{product_id}}/assessments \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "listAssessments",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Product id",
+              "examples": [
+                "6f1c2a9e-8d4b-4c1e-9a77-2b3c4d5e6f70"
+              ],
+              "title": "Product Id"
+            },
+            "description": "Product id"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor from the previous page's `next_cursor`",
+              "examples": [
+                "bzo1MA=="
+              ],
+              "title": "Cursor"
+            },
+            "description": "Cursor from the previous page's `next_cursor`"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Maximum items to return",
+              "examples": [
+                50
+              ],
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Maximum items to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Page_AssessmentSummary__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assessments/{assessment_id}": {
+      "get": {
+        "tags": [
+          "assessments"
+        ],
+        "summary": "Get an assessment",
+        "description": "Return a stored assessment with its full trace (FR-5).\n\n## Business Rules\n- Assessments are immutable; the result reproduces exactly what was decided.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/assessments/{{assessment_id}} \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getAssessmentById",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Assessment id",
+              "examples": [
+                "0b7e5f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+              ],
+              "title": "Assessment Id"
+            },
+            "description": "Assessment id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Assessment_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assessments/{assessment_id}/worksheet": {
+      "get": {
+        "tags": [
+          "assessments"
+        ],
+        "summary": "Download the origin worksheet",
+        "description": "Download the origin worksheet as PDF or JSON (FR-7).\n\n## Business Rules\n- Stamped with rules-data version, engine version and timestamp.\n- Labelled \"indicative, for expert review, not a certificate of origin\".\n- The PDF is rendered once and kept in object storage.\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND; 422 VALIDATION_ERROR (format);\n  503 UPSTREAM_UNAVAILABLE (file storage).\n\n## Example Usage\n```\ncurl -o worksheet.pdf \"{{fta_svc_domain}}/v1/assessments/{{assessment_id}}/worksheet?format=pdf\" \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getWorksheet",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Assessment id",
+              "examples": [
+                "0b7e5f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+              ],
+              "title": "Assessment Id"
+            },
+            "description": "Assessment id"
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/WorksheetFormat",
+              "description": "pdf or json",
+              "examples": [
+                "pdf"
+              ],
+              "default": "pdf"
+            },
+            "description": "pdf or json"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Worksheet file",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {}
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assessments/{assessment_id}/dgft-payload": {
+      "get": {
+        "tags": [
+          "assessments"
+        ],
+        "summary": "Get the DGFT hand-off payload",
+        "description": "Return the fields a certificate-of-origin application needs (FR-10).\n\n## Business Rules\n- Status is always DRAFT_NOT_SUBMITTED: this service never calls DGFT.\n- Exporter name and IEC come from the profile (`PATCH /v1/me`).\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 404 NOT_FOUND.\n\n## Example Usage\n```\ncurl {{fta_svc_domain}}/v1/assessments/{{assessment_id}}/dgft-payload \\\n  -H \"Authorization: Bearer {{id_token}}\"\n```",
+        "operationId": "getDgftPayload",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Assessment id",
+              "examples": [
+                "0b7e5f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
+              ],
+              "title": "Assessment Id"
+            },
+            "description": "Assessment id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DgftPayload_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or not yours)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/extract": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Read BOM fields from a document",
+        "description": "Read candidate BOM lines from a supplier document (FR-11).\n\n## Business Rules\n- Nothing is saved. Each value shows its source page and must be confirmed\n  by the exporter before it is added to a BOM (`PUT .../bom`).\n\n## Error Scenarios\n- 400 UNSUPPORTED_DOCUMENT_TYPE; 401 UNAUTHENTICATED; 413 PAYLOAD_TOO_LARGE;\n  429 RATE_LIMITED; 503 UPSTREAM_UNAVAILABLE.\n\n## Example Usage\n```\ncurl -X POST {{fta_svc_domain}}/v1/extract -H \"Authorization: Bearer {{id_token}}\" \\\n  -F \"file=@invoice.pdf;type=application/pdf\"\n```",
+        "operationId": "extractDocument",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extractDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ExtractResponse_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not applicable in the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/ask": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Ask about the rules of origin",
+        "description": "Answer a question about the rules, citing agreement passages (FR-12).\n\n## Business Rules\n- Answers only from retrieved passages; otherwise \"Not found in the agreement.\"\n  with `is_found=false` (still a 200).\n\n## Error Scenarios\n- 401 UNAUTHENTICATED; 422 VALIDATION_ERROR; 429 RATE_LIMITED;\n  503 UPSTREAM_UNAVAILABLE.\n\n## Example Usage\n```\ncurl -X POST {{fta_svc_domain}}/v1/ask -H \"Authorization: Bearer {{id_token}}\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"question\": \"How is regional value content calculated?\"}'\n```",
+        "operationId": "askRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AskResponse_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid sign-in token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AskRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Question"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AskRequest",
+        "description": "A question about the agreement's rules of origin (FR-12)."
+      },
+      "AskResponse": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "is_found": {
+            "type": "boolean",
+            "title": "Is Found"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "is_found",
+          "citations",
+          "model_id",
+          "prompt_version"
+        ],
+        "title": "AskResponse",
+        "description": "An answer drawn only from the agreement passages, or a refusal."
+      },
+      "Assessment": {
+        "properties": {
+          "assessment_id": {
+            "type": "string",
+            "title": "Assessment Id"
+          },
+          "exporter_id": {
+            "type": "string",
+            "title": "Exporter Id"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "what_would_change": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "What Would Change"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductSnapshot"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/RuleView"
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialRow"
+            },
+            "type": "array",
+            "title": "Materials"
+          },
+          "value_content": {
+            "$ref": "#/components/schemas/ValueContentView"
+          },
+          "criteria": {
+            "$ref": "#/components/schemas/CriterionNode"
+          },
+          "trace": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trace"
+          },
+          "tolerance_percent": {
+            "type": "string",
+            "title": "Tolerance Percent"
+          },
+          "rules_version": {
+            "type": "string",
+            "title": "Rules Version"
+          },
+          "rules_verified": {
+            "type": "boolean",
+            "title": "Rules Verified"
+          },
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assessment_id",
+          "exporter_id",
+          "product_id",
+          "created_at",
+          "created_by",
+          "as_of",
+          "verdict",
+          "explanation",
+          "what_would_change",
+          "product",
+          "rule",
+          "materials",
+          "value_content",
+          "criteria",
+          "trace",
+          "tolerance_percent",
+          "rules_version",
+          "rules_verified",
+          "engine_version",
+          "disclaimer"
+        ],
+        "title": "Assessment",
+        "description": "A stored origin assessment with its full trace (FR-5, FR-6, FR-8)."
+      },
+      "AssessmentSummary": {
+        "properties": {
+          "assessment_id": {
+            "type": "string",
+            "title": "Assessment Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "rules_version": {
+            "type": "string",
+            "title": "Rules Version"
+          },
+          "rules_verified": {
+            "type": "boolean",
+            "title": "Rules Verified"
+          },
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assessment_id",
+          "created_at",
+          "verdict",
+          "rule_id",
+          "rules_version",
+          "rules_verified",
+          "engine_version"
+        ],
+        "title": "AssessmentSummary",
+        "description": "One row of a product's assessment history (UI-11)."
+      },
+      "AuditEventView": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "event_type",
+          "actor",
+          "at",
+          "summary"
+        ],
+        "title": "AuditEventView",
+        "description": "One audit trail entry."
+      },
+      "Body_extractDocument": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "PDF, PNG, JPEG or WebP (max 10 MB)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_extractDocument"
+      },
+      "Body_uploadBom": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "description": "BOM as .csv or .xlsx (max 10 MB)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_uploadBom"
+      },
+      "BomLineInput": {
+        "properties": {
+          "material": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Material"
+          },
+          "hs_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6}$",
+                "description": "Six-digit HS code without dots",
+                "examples": [
+                  "620342"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs Code"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity",
+            "examples": [
+              "1.5"
+            ]
+          },
+          "value_inr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value Inr",
+            "description": "Amount in INR with at most two decimal places",
+            "examples": [
+              "125000.00"
+            ]
+          },
+          "origin_country": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$",
+                "description": "ISO 3166-1 alpha-2 country code",
+                "examples": [
+                  "IN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Country"
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier"
+          },
+          "origin_evidence": {
+            "$ref": "#/components/schemas/EvidenceStatus",
+            "default": "none"
+          },
+          "declaration_expiry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declaration Expiry"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "material",
+          "quantity",
+          "value_inr"
+        ],
+        "title": "BomLineInput",
+        "description": "One material, as entered or confirmed by the exporter (FR-2)."
+      },
+      "BomLineView": {
+        "properties": {
+          "line_no": {
+            "type": "integer",
+            "title": "Line No"
+          },
+          "material": {
+            "type": "string",
+            "title": "Material"
+          },
+          "hs6": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs6"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "value_inr": {
+            "type": "string",
+            "title": "Value Inr"
+          },
+          "origin_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Country"
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier"
+          },
+          "origin_evidence": {
+            "$ref": "#/components/schemas/EvidenceStatus"
+          },
+          "declaration_expiry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declaration Expiry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line_no",
+          "material",
+          "hs6",
+          "quantity",
+          "value_inr",
+          "origin_country",
+          "supplier",
+          "origin_evidence",
+          "declaration_expiry"
+        ],
+        "title": "BomLineView",
+        "description": "One stored or parsed BOM line."
+      },
+      "BomRowError": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row",
+            "description": "Data row number, starting at 1",
+            "examples": [
+              7
+            ]
+          },
+          "column": {
+            "type": "string",
+            "title": "Column",
+            "description": "Column name",
+            "examples": [
+              "hs_code"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Error code",
+            "examples": [
+              "FORMAT"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What to fix",
+            "examples": [
+              "Row 7: HS code '6203' must have 6 digits, for example 620342."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "column",
+          "code",
+          "message"
+        ],
+        "title": "BomRowError",
+        "description": "A problem with one cell of an uploaded BOM file."
+      },
+      "BomUploadResult": {
+        "properties": {
+          "is_saved": {
+            "type": "boolean",
+            "title": "Is Saved",
+            "description": "True when the BOM replaced the stored one"
+          },
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BomLineView"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "Rows that parsed cleanly"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/BomRowError"
+            },
+            "type": "array",
+            "title": "Errors",
+            "description": "Row-level problems to fix"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_saved",
+          "row_count",
+          "rows",
+          "errors"
+        ],
+        "title": "BomUploadResult",
+        "description": "Result of parsing (and, unless a dry run, saving) a BOM file."
+      },
+      "BomView": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BomLineView"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "total_value_inr": {
+            "type": "string",
+            "title": "Total Value Inr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "updated_at",
+          "total_value_inr"
+        ],
+        "title": "BomView",
+        "description": "The product's current bill of materials."
+      },
+      "Citation": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "Citation number used in the answer",
+            "examples": [
+              1
+            ]
+          },
+          "passage_id": {
+            "type": "string",
+            "title": "Passage Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "citation": {
+            "type": "string",
+            "title": "Citation"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "passage_id",
+          "title",
+          "citation",
+          "text"
+        ],
+        "title": "Citation",
+        "description": "A passage the answer relies on."
+      },
+      "ClassifyRequest": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Description"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f-]{36}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id",
+            "description": "Product the suggestion is for, if any"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "title": "ClassifyRequest",
+        "description": "Ask for HS6 suggestions for a description (FR-3)."
+      },
+      "ClassifyResponse": {
+        "properties": {
+          "suggestion_id": {
+            "type": "string",
+            "title": "Suggestion Id"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/HsCandidateView"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Below this, ask an expert"
+          },
+          "is_low_confidence": {
+            "type": "boolean",
+            "title": "Is Low Confidence",
+            "description": "True when no candidate reaches the threshold"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "examples": [
+              "Suggested by AI, please check"
+            ]
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suggestion_id",
+          "candidates",
+          "threshold",
+          "is_low_confidence",
+          "label",
+          "model_id",
+          "prompt_version"
+        ],
+        "title": "ClassifyResponse",
+        "description": "HS suggestions, stored separately from any human choice."
+      },
+      "ConfirmHsRequest": {
+        "properties": {
+          "hs6": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "Hs6",
+            "description": "Six-digit HS code without dots",
+            "examples": [
+              "620342"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai_suggestion",
+              "manual"
+            ],
+            "title": "Source"
+          },
+          "suggestion_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f-]{36}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hs6",
+          "source"
+        ],
+        "title": "ConfirmHsRequest",
+        "description": "Record the HS code a person chose (FR-3, FR-8)."
+      },
+      "CreateProductRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Short product name",
+            "examples": [
+              "Men's cotton trousers"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Description",
+            "description": "What the product is, what it is made of, how it is used",
+            "examples": [
+              "Men's woven cotton trousers, 98% cotton, with zip and buttons"
+            ]
+          },
+          "declared_hs6": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6}$",
+                "description": "Six-digit HS code without dots",
+                "examples": [
+                  "620342"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Hs6",
+            "description": "Exporter's HS code, if already known"
+          },
+          "fob_inr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fob Inr",
+            "description": "Free-on-board value per unit (INR)",
+            "examples": [
+              "125000.00"
+            ]
+          },
+          "ex_works_inr": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Ex Works Inr",
+            "description": "Ex-works value per unit (INR)",
+            "examples": [
+              "125000.00"
+            ]
+          },
+          "destination": {
+            "type": "string",
+            "const": "GB",
+            "title": "Destination",
+            "description": "Destination country",
+            "default": "GB"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "fob_inr",
+          "ex_works_inr"
+        ],
+        "title": "CreateProductRequest",
+        "description": "Create a product (FR-1). Destination is fixed to the UK for the PoC."
+      },
+      "CriterionNode": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "UNKNOWN"
+            ],
+            "title": "Outcome"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionNode"
+            },
+            "type": "array",
+            "title": "Children",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "label",
+          "outcome",
+          "lines"
+        ],
+        "title": "CriterionNode",
+        "description": "One node of the evaluated criteria tree."
+      },
+      "DgftExporter": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "iec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "iec"
+        ],
+        "title": "DgftExporter",
+        "description": "Exporter block of the DGFT hand-off."
+      },
+      "DgftPayload": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "examples": [
+              "fta-dgft-handoff/1"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "const": "DRAFT_NOT_SUBMITTED",
+            "title": "Status"
+          },
+          "agreement": {
+            "type": "string",
+            "title": "Agreement"
+          },
+          "destination_country": {
+            "type": "string",
+            "title": "Destination Country"
+          },
+          "exporter": {
+            "$ref": "#/components/schemas/DgftExporter"
+          },
+          "product": {
+            "$ref": "#/components/schemas/DgftProduct"
+          },
+          "origin_criterion": {
+            "type": "string",
+            "title": "Origin Criterion"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "assessment_id": {
+            "type": "string",
+            "title": "Assessment Id"
+          },
+          "assessed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Assessed At"
+          },
+          "rules_version": {
+            "type": "string",
+            "title": "Rules Version"
+          },
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schema_version",
+          "status",
+          "agreement",
+          "destination_country",
+          "exporter",
+          "product",
+          "origin_criterion",
+          "rule_id",
+          "verdict",
+          "assessment_id",
+          "assessed_at",
+          "rules_version",
+          "engine_version",
+          "disclaimer"
+        ],
+        "title": "DgftPayload",
+        "description": "Fields for a certificate-of-origin application (FR-10). Never submitted."
+      },
+      "DgftProduct": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "hs6": {
+            "type": "string",
+            "title": "Hs6"
+          },
+          "fob_inr": {
+            "type": "string",
+            "title": "Fob Inr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "hs6",
+          "fob_inr"
+        ],
+        "title": "DgftProduct",
+        "description": "Product block of the DGFT hand-off."
+      },
+      "Envelope_AskResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AskResponse"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[AskResponse]"
+      },
+      "Envelope_Assessment_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Assessment"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[Assessment]"
+      },
+      "Envelope_BomUploadResult_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BomUploadResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[BomUploadResult]"
+      },
+      "Envelope_BomView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BomView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[BomView]"
+      },
+      "Envelope_ClassifyResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ClassifyResponse"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[ClassifyResponse]"
+      },
+      "Envelope_DgftPayload_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DgftPayload"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[DgftPayload]"
+      },
+      "Envelope_ExporterView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExporterView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[ExporterView]"
+      },
+      "Envelope_ExtractResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExtractResponse"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[ExtractResponse]"
+      },
+      "Envelope_Page_AssessmentSummary__": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Page_AssessmentSummary_"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[Page[AssessmentSummary]]"
+      },
+      "Envelope_Page_ProductView__": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Page_ProductView_"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[Page[ProductView]]"
+      },
+      "Envelope_ProductView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProductView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[ProductView]"
+      },
+      "Envelope_RuleView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RuleView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[RuleView]"
+      },
+      "Envelope_list_AuditEventView__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEventView"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[list[AuditEventView]]"
+      },
+      "ErrorEnvelope": {
+        "properties": {
+          "data": {
+            "type": "null",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meta"
+        ],
+        "title": "ErrorEnvelope",
+        "description": "Failure envelope: ``{data: null, meta}``."
+      },
+      "EvidenceStatus": {
+        "type": "string",
+        "enum": [
+          "none",
+          "requested",
+          "received"
+        ],
+        "title": "EvidenceStatus",
+        "description": "Supplier origin declaration status for a BOM line."
+      },
+      "ExporterView": {
+        "properties": {
+          "exporter_id": {
+            "type": "string",
+            "title": "Exporter Id",
+            "description": "Exporter id (from the sign-in token)"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Business name",
+            "examples": [
+              "Asha Garments"
+            ]
+          },
+          "iec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iec",
+            "description": "Importer-Exporter Code",
+            "examples": [
+              "ABCDE1234F"
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "Sign-in email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exporter_id",
+          "name",
+          "iec",
+          "email"
+        ],
+        "title": "ExporterView",
+        "description": "The signed-in exporter's profile."
+      },
+      "ExtractResponse": {
+        "properties": {
+          "document_type": {
+            "type": "string",
+            "title": "Document Type"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedLineView"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "requires_confirmation": {
+            "type": "boolean",
+            "const": true,
+            "title": "Requires Confirmation",
+            "default": true
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "prompt_version": {
+            "type": "string",
+            "title": "Prompt Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_type",
+          "lines",
+          "notes",
+          "model_id",
+          "prompt_version"
+        ],
+        "title": "ExtractResponse",
+        "description": "Fields read from an invoice or declaration. Nothing is saved."
+      },
+      "ExtractedLineView": {
+        "properties": {
+          "material": {
+            "$ref": "#/components/schemas/ExtractedValueView"
+          },
+          "hs_code": {
+            "$ref": "#/components/schemas/ExtractedValueView"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/ExtractedValueView"
+          },
+          "value_inr": {
+            "$ref": "#/components/schemas/ExtractedValueView"
+          },
+          "origin_country": {
+            "$ref": "#/components/schemas/ExtractedValueView"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/ExtractedValueView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "material",
+          "hs_code",
+          "quantity",
+          "value_inr",
+          "origin_country",
+          "supplier"
+        ],
+        "title": "ExtractedLineView",
+        "description": "A candidate BOM line read from a document (FR-11)."
+      },
+      "ExtractedValueView": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "page"
+        ],
+        "title": "ExtractedValueView",
+        "description": "A value read from a document, with its page. Needs confirmation."
+      },
+      "FieldError": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "Dotted path of the field",
+            "examples": [
+              "fob_inr"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Error code",
+            "examples": [
+              "RANGE"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What is wrong",
+            "examples": [
+              "Invalid fob_inr: must be above 0."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "title": "FieldError",
+        "description": "One invalid field."
+      },
+      "HsCandidateView": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "620342"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Official HS description"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "One-line reason from the model"
+          },
+          "is_low_confidence": {
+            "type": "boolean",
+            "title": "Is Low Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "description",
+          "confidence",
+          "reason",
+          "is_low_confidence"
+        ],
+        "title": "HsCandidateView",
+        "description": "One suggested code. Never pre-selected; a person must choose."
+      },
+      "HsSource": {
+        "type": "string",
+        "enum": [
+          "ai_suggestion",
+          "manual",
+          "exporter_declared"
+        ],
+        "title": "HsSource",
+        "description": "Where a confirmed HS code came from."
+      },
+      "MaterialRow": {
+        "properties": {
+          "line_no": {
+            "type": "integer",
+            "title": "Line No"
+          },
+          "material": {
+            "type": "string",
+            "title": "Material"
+          },
+          "hs6": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs6"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "value_inr": {
+            "type": "string",
+            "title": "Value Inr"
+          },
+          "origin_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Country"
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier"
+          },
+          "is_originating": {
+            "type": "boolean",
+            "title": "Is Originating"
+          },
+          "origin_reason": {
+            "type": "string",
+            "title": "Origin Reason"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PASS",
+                  "FAIL",
+                  "UNKNOWN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Tariff-shift result, if tested"
+          },
+          "shift_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line_no",
+          "material",
+          "hs6",
+          "quantity",
+          "value_inr",
+          "origin_country",
+          "supplier",
+          "is_originating",
+          "origin_reason",
+          "shift",
+          "shift_detail"
+        ],
+        "title": "MaterialRow",
+        "description": "One material's result, as shown in the materials table."
+      },
+      "Meta": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Outcome message",
+            "examples": [
+              "OK"
+            ]
+          },
+          "trace_id": {
+            "type": "string",
+            "title": "Trace Id",
+            "description": "Request trace id",
+            "examples": [
+              "3f1c..."
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE"
+            ],
+            "title": "Status",
+            "description": "Overall status"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp",
+            "description": "Server time (UTC)"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code",
+            "description": "Set on failures"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors",
+            "description": "Per-field errors (validation failures only)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "trace_id",
+          "status",
+          "timestamp"
+        ],
+        "title": "Meta",
+        "description": "Response metadata, present on every response."
+      },
+      "Page_AssessmentSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssessmentSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` to get the next page"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor",
+          "has_more"
+        ],
+        "title": "Page[AssessmentSummary]"
+      },
+      "Page_ProductView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` to get the next page"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor",
+          "has_more"
+        ],
+        "title": "Page[ProductView]"
+      },
+      "ProductSnapshot": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "hs6": {
+            "type": "string",
+            "title": "Hs6"
+          },
+          "fob_inr": {
+            "type": "string",
+            "title": "Fob Inr"
+          },
+          "ex_works_inr": {
+            "type": "string",
+            "title": "Ex Works Inr"
+          },
+          "destination": {
+            "type": "string",
+            "title": "Destination"
+          },
+          "agreement": {
+            "type": "string",
+            "title": "Agreement"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "hs6",
+          "fob_inr",
+          "ex_works_inr",
+          "destination",
+          "agreement"
+        ],
+        "title": "ProductSnapshot",
+        "description": "The product exactly as assessed."
+      },
+      "ProductView": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "title": "Product Id",
+            "description": "Product id (UUID)"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "declared_hs6": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Hs6",
+            "description": "Exporter's own HS code, if given"
+          },
+          "confirmed_hs6": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Hs6",
+            "description": "HS code confirmed by a person"
+          },
+          "hs_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HsSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the confirmed code came from"
+          },
+          "hs_confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs Confirmed By",
+            "description": "Who confirmed the HS code"
+          },
+          "hs_confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hs Confirmed At"
+          },
+          "fob_inr": {
+            "type": "string",
+            "title": "Fob Inr"
+          },
+          "ex_works_inr": {
+            "type": "string",
+            "title": "Ex Works Inr"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "examples": [
+              "INR"
+            ]
+          },
+          "destination": {
+            "type": "string",
+            "title": "Destination",
+            "examples": [
+              "GB"
+            ]
+          },
+          "agreement": {
+            "type": "string",
+            "title": "Agreement",
+            "examples": [
+              "uk-ceta"
+            ]
+          },
+          "bom_line_count": {
+            "type": "integer",
+            "title": "Bom Line Count"
+          },
+          "bom_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bom Updated At"
+          },
+          "latest_verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_assessment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Assessment Id"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "next_step": {
+            "type": "string",
+            "enum": [
+              "bom",
+              "hs",
+              "check",
+              "done"
+            ],
+            "title": "Next Step",
+            "description": "The first step not yet complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "name",
+          "description",
+          "declared_hs6",
+          "confirmed_hs6",
+          "hs_source",
+          "hs_confirmed_by",
+          "hs_confirmed_at",
+          "fob_inr",
+          "ex_works_inr",
+          "currency",
+          "destination",
+          "agreement",
+          "bom_line_count",
+          "bom_updated_at",
+          "latest_verdict",
+          "latest_assessment_id",
+          "last_checked_at",
+          "created_at",
+          "updated_at",
+          "next_step"
+        ],
+        "title": "ProductView",
+        "description": "A product with its progress through the six steps."
+      },
+      "ReplaceBomRequest": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BomLineInput"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "ReplaceBomRequest",
+        "description": "Replace the whole bill of materials with these lines."
+      },
+      "RuleSource": {
+        "properties": {
+          "document": {
+            "type": "string",
+            "title": "Document",
+            "description": "Agreement document",
+            "examples": [
+              "India-UK CETA"
+            ]
+          },
+          "annex": {
+            "type": "string",
+            "title": "Annex",
+            "description": "Annex or article",
+            "examples": [
+              "Annex 3B, Chapter 62"
+            ]
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "Page number, when known"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Verification note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "annex"
+        ],
+        "title": "RuleSource",
+        "description": "Where the rule text comes from in the agreement."
+      },
+      "RuleView": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id",
+            "description": "Rule id",
+            "examples": [
+              "UKCETA-62-01"
+            ]
+          },
+          "agreement": {
+            "type": "string",
+            "title": "Agreement",
+            "description": "Agreement id",
+            "examples": [
+              "uk-ceta"
+            ]
+          },
+          "hs_from": {
+            "type": "string",
+            "title": "Hs From",
+            "description": "First HS code covered",
+            "examples": [
+              "6201"
+            ]
+          },
+          "hs_to": {
+            "type": "string",
+            "title": "Hs To",
+            "description": "Last HS code covered",
+            "examples": [
+              "6217"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "Rule text as written in the agreement"
+          },
+          "criteria_label": {
+            "type": "string",
+            "title": "Criteria Label",
+            "description": "Compact form",
+            "examples": [
+              "CTH or RVC >= 50%"
+            ]
+          },
+          "criteria": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Criteria",
+            "description": "Machine-readable criteria tree"
+          },
+          "source": {
+            "$ref": "#/components/schemas/RuleSource"
+          },
+          "rules_version": {
+            "type": "string",
+            "title": "Rules Version",
+            "description": "Rules data version",
+            "examples": [
+              "2026.11"
+            ]
+          },
+          "is_verified": {
+            "type": "boolean",
+            "title": "Is Verified",
+            "description": "Whether a second person checked the rule"
+          },
+          "verification_note": {
+            "type": "string",
+            "title": "Verification Note",
+            "description": "Status of the rules data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "agreement",
+          "hs_from",
+          "hs_to",
+          "text",
+          "criteria_label",
+          "criteria",
+          "source",
+          "rules_version",
+          "is_verified",
+          "verification_note"
+        ],
+        "title": "RuleView",
+        "description": "A product-specific rule: text, machine-readable criteria and source (FR-4)."
+      },
+      "UpdateExporterRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "iec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{10}$",
+                "description": "Importer-Exporter Code (10 characters)",
+                "examples": [
+                  "ABCDE1234F"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateExporterRequest",
+        "description": "Change the exporter's profile. Send only the fields to change."
+      },
+      "UpdateProductRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "declared_hs6": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6}$",
+                "description": "Six-digit HS code without dots",
+                "examples": [
+                  "620342"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Declared Hs6"
+          },
+          "fob_inr": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0.0
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Amount in INR with at most two decimal places",
+                "examples": [
+                  "125000.00"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fob Inr"
+          },
+          "ex_works_inr": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0.0
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Amount in INR with at most two decimal places",
+                "examples": [
+                  "125000.00"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ex Works Inr"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateProductRequest",
+        "description": "Change a product. Send only the fields to change."
+      },
+      "ValueContentView": {
+        "properties": {
+          "fob_inr": {
+            "type": "string",
+            "title": "Fob Inr"
+          },
+          "vnm_inr": {
+            "type": "string",
+            "title": "Vnm Inr"
+          },
+          "rvc_percent": {
+            "type": "string",
+            "title": "Rvc Percent",
+            "description": "Rounded to two places for display"
+          },
+          "min_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Percent",
+            "description": "Threshold, when the rule has one"
+          },
+          "is_met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Met"
+          },
+          "formula": {
+            "type": "string",
+            "title": "Formula"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fob_inr",
+          "vnm_inr",
+          "rvc_percent",
+          "min_percent",
+          "is_met",
+          "formula"
+        ],
+        "title": "ValueContentView",
+        "description": "The value-content working: (FOB - VNM) / FOB x 100."
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "QUALIFIES",
+          "DOES_NOT_QUALIFY",
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "title": "Verdict",
+        "description": "Outcome of an origin check."
+      },
+      "WorksheetFormat": {
+        "type": "string",
+        "enum": [
+          "json",
+          "pdf"
+        ],
+        "title": "WorksheetFormat",
+        "description": "Download formats for the origin worksheet."
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "description": "Identity Platform ID token",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "exporter",
+      "description": "The signed-in exporter's profile."
+    },
+    {
+      "name": "products",
+      "description": "Products and their progress through the steps."
+    },
+    {
+      "name": "bom",
+      "description": "Bills of materials: upload, validate, replace."
+    },
+    {
+      "name": "classification",
+      "description": "HS suggestions (AI) and human confirmation."
+    },
+    {
+      "name": "rules",
+      "description": "Product-specific rules of origin."
+    },
+    {
+      "name": "assessments",
+      "description": "Origin checks, history and worksheets."
+    },
+    {
+      "name": "assistant",
+      "description": "Document reading and rules Q&A (AI)."
+    }
+  ]
+}

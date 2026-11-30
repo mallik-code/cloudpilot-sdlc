@@ -1,0 +1,17 @@
+# ⚠️ UNVERIFIED (2026-11-30): illustrative rule, not transcribed from Annex 3B.
+chapter: "61"
+rules:
+  - id: UKCETA-61-01
+    hs_from: "6101"
+    hs_to: "6117"
+    text: >-
+      Change to a heading of Chapter 61 from any other heading, except from
+      headings 60.01 to 60.06 (knitted or crocheted fabrics).
+    source:
+      document: India-UK CETA
+      annex: Annex 3B, Product-Specific Rules, Chapter 61
+      page: null
+      note: UNVERIFIED placeholder
+    criteria:
+      type: CTH
+      except_from: ["6001", "6002", "6003", "6004", "6005", "6006"]

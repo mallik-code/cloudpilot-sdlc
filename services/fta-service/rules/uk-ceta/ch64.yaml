@@ -1,0 +1,33 @@
+# ⚠️ UNVERIFIED (2026-11-30): illustrative rules, not transcribed from Annex 3B.
+chapter: "64"
+rules:
+  - id: UKCETA-64-01
+    hs_from: "6401"
+    hs_to: "6405"
+    text: >-
+      Change to a heading of 64.01 to 64.05 from any other heading, except from
+      subheading 6406.10 (uppers); or a regional value content of not less than
+      55 percent.
+    source:
+      document: India-UK CETA
+      annex: Annex 3B, Product-Specific Rules, Chapter 64
+      page: null
+      note: UNVERIFIED placeholder
+    criteria:
+      type: ANY
+      criteria:
+        - type: CTH
+          except_from: ["640610"]
+        - type: RVC
+          min_percent: "55"
+  - id: UKCETA-64-02
+    hs_from: "6406"
+    hs_to: "6406"
+    text: Change to a subheading of 64.06 from any other subheading.
+    source:
+      document: India-UK CETA
+      annex: Annex 3B, Product-Specific Rules, Chapter 64
+      page: null
+      note: UNVERIFIED placeholder
+    criteria:
+      type: CTSH

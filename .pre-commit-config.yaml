@@ -68,6 +68,25 @@ repos:
         files: ^services/echo/.*\.py$
         pass_filenames: false
 
+      - id: ruff-fta-service
+        name: ruff check (services/fta-service)
+        entry: uv --directory services/fta-service run --frozen ruff check --fix .
+        language: system
+        files: ^services/fta-service/.*\.py$
+        pass_filenames: false
+      - id: ruff-format-fta-service
+        name: ruff format (services/fta-service)
+        entry: uv --directory services/fta-service run --frozen ruff format .
+        language: system
+        files: ^services/fta-service/.*\.py$
+        pass_filenames: false
+      - id: mypy-fta-service
+        name: mypy (services/fta-service)
+        entry: uv --directory services/fta-service run --frozen mypy app tests
+        language: system
+        files: ^services/fta-service/.*\.py$
+        pass_filenames: false
+
   # --- Commit messages must follow Conventional Commits -----------------------
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: v4.5.0

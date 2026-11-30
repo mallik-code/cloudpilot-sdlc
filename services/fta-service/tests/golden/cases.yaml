@@ -1,0 +1,121 @@
+# Golden origin cases: inputs, expected verdict and expected trace fragments.
+# ⚠️ UNVERIFIED (2026-11-30): worked by hand against the ILLUSTRATIVE rules data in
+# rules/uk-ceta. A mentor or broker must re-check each case once the rules are
+# transcribed from the agreement (target: 30+ cases, 10 signed off independently).
+# Money is in paise. Material rows: [hs6, value, origin, evidence].
+cases:
+  - id: G01-trousers-both-criteria
+    hs6: "620342"
+    fob: 90000
+    materials:
+      - ["520942", 41000, IN, received]
+      - ["960711", 2200, CN, none]
+      - ["960621", 800, null, none]
+    verdict: QUALIFIES
+    trace: ["= 96.67% >= 50%", "heading 96.07 != product heading 62.03"]
+  - id: G02-trousers-excluded-fabric-rvc-rescues
+    hs6: "620342"
+    fob: 90000
+    materials:
+      - ["520942", 30000, CN, none]
+    verdict: QUALIFIES
+    trace: ["from excluded heading 52.09", "any of [CTH fail, RVC pass] -> pass"]
+  - id: G03-trousers-excluded-fabric-too-costly
+    hs6: "620342"
+    fob: 90000
+    materials:
+      - ["520942", 60000, CN, none]
+    verdict: DOES_NOT_QUALIFY
+    trace: ["= 33.33% < 50%"]
+  - id: G04-trousers-indian-fabric-no-declaration
+    hs6: "620342"
+    fob: 90000
+    materials:
+      - ["520942", 60000, IN, none]
+    verdict: INSUFFICIENT_EVIDENCE
+    trace: ["no supplier declaration on file -> non-originating"]
+  - id: G05-trousers-uk-fabric-cumulation
+    hs6: "620342"
+    fob: 90000
+    materials:
+      - ["520942", 60000, GB, received]
+    verdict: QUALIFIES
+    trace: ["GB, declaration on file -> originating"]
+  - id: G06-tshirt-knit-fabric-excluded
+    hs6: "610910"
+    fob: 50000
+    materials:
+      - ["600622", 2000, BD, none]
+    verdict: DOES_NOT_QUALIFY
+    trace: ["excluded materials cannot use the tolerance"]
+  - id: G07-tshirt-yarn-shift-ok
+    hs6: "610910"
+    fob: 50000
+    materials:
+      - ["520511", 20000, BD, none]
+    verdict: QUALIFIES
+    trace: ["heading 52.05 != product heading 61.09 -> shift satisfied"]
+  - id: G08-tshirt-same-heading-within-tolerance
+    hs6: "610910"
+    fob: 50000
+    materials:
+      - ["610990", 4000, CN, none]
+      - ["520511", 20000, IN, received]
+    verdict: QUALIFIES
+    trace: ["= 8.00% of FOB vs tolerance 10% -> tolerance applied"]
+  - id: G09-tshirt-missing-material-hs
+    hs6: "610910"
+    fob: 50000
+    materials:
+      - [null, 4000, CN, none]
+    verdict: INSUFFICIENT_EVIDENCE
+    trace: ["HS code missing, shift cannot be tested"]
+  - id: G10-shoes-uppers-excluded-rvc-low
+    hs6: "640399"
+    fob: 200000
+    materials:
+      - ["640610", 120000, CN, none]
+    verdict: DOES_NOT_QUALIFY
+    trace: ["from excluded subheading 6406.10", "= 40.00% < 55%"]
+  - id: G11-shoes-leather-shift
+    hs6: "640399"
+    fob: 200000
+    materials:
+      - ["410712", 120000, CN, none]
+    verdict: QUALIFIES
+    trace: ["heading 41.07 != product heading 64.03"]
+  - id: G12-uppers-ctsh
+    hs6: "640610"
+    fob: 50000
+    materials:
+      - ["410712", 30000, CN, none]
+    verdict: QUALIFIES
+    trace: ["subheading 4107.12 != product subheading 6406.10"]
+  - id: G13-bolts-ctsh-and-rvc-fails-rvc
+    hs6: "731815"
+    fob: 100000
+    materials:
+      - ["720851", 70000, CN, none]
+    verdict: DOES_NOT_QUALIFY
+    trace: ["= 30.00% < 40%", "all of [CTSH pass, RVC fail] -> fail"]
+  - id: G14-bolts-ctsh-and-rvc-passes
+    hs6: "731815"
+    fob: 100000
+    materials:
+      - ["721391", 55000, JP, none]
+    verdict: QUALIFIES
+    trace: ["= 45.00% >= 40%"]
+  - id: G15-steel-structure-cth
+    hs6: "730890"
+    fob: 500000
+    materials:
+      - ["721633", 300000, KR, none]
+    verdict: QUALIFIES
+    trace: ["heading 72.16 != product heading 73.08"]
+  - id: G16-steel-structure-same-heading-parts
+    hs6: "730890"
+    fob: 500000
+    materials:
+      - ["730820", 100000, KR, none]
+    verdict: DOES_NOT_QUALIFY
+    trace: ["heading 73.08 = product heading 73.08 -> no shift"]
