@@ -272,9 +272,12 @@ def build_router() -> APIRouter:
         The router.
     """
     router = APIRouter()
-    router.add_api_route(
-        "/healthz", health_get, methods=["GET"], include_in_schema=False
-    )
+    # Cloud Run reserves some paths ending in "z" (e.g. /healthz) at its front end,
+    # so /health is the probe there; /healthz serves local and compose runs.
+    for health_path in ("/healthz", "/health"):
+        router.add_api_route(
+            health_path, health_get, methods=["GET"], include_in_schema=False
+        )
     router.add_api_route(
         "/version", version_get, methods=["GET"], include_in_schema=False
     )

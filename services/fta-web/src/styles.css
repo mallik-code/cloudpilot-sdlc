@@ -1,0 +1,44 @@
+/* Global accessibility rules not covered by Mantine defaults. */
+
+html {
+  /* Keep focused elements clear of the sticky header. */
+  scroll-padding-top: 72px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--mantine-color-blue-8);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 1000;
+  padding: 8px 16px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  border: 2px solid var(--mantine-color-blue-8);
+  border-radius: 4px;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+/* Primary actions meet the 44px touch target on small screens. */
+@media (max-width: 48em) {
+  .mantine-Button-root {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

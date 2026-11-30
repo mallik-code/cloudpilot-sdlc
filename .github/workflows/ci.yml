@@ -42,6 +42,8 @@ jobs:
       pull-requests: read
     outputs:
       echo: ${{ steps.filter.outputs.echo }}
+      fta_service: ${{ steps.filter.outputs.fta_service }}
+      fta_web: ${{ steps.filter.outputs.fta_web }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +54,14 @@ jobs:
           filters: |
             echo:
               - 'services/echo/**'
+              - '.github/workflows/ci.yml'
+            fta_service:
+              - 'services/fta-service/**'
+              - '.github/workflows/ci.yml'
+            fta_web:
+              - 'services/fta-web/**'
+              - 'services/fta-service/openapi.json'
+              - 'infra/fta/compose.yaml'
               - '.github/workflows/ci.yml'
 
   # ---------------------------------------------------------------- repo-wide checks
@@ -76,10 +86,10 @@ jobs:
       # Same hooks as on your machine, minus:
       #   no-commit-to-branch  - would fail every push to main, by design
       #   gitleaks             - the pre-commit hook only scans staged files; full scan below
-      #   *-echo               - ruff/mypy run in the echo-quality job with richer output
+      #   *-echo, *-fta-service - ruff/mypy run in the service quality jobs
       - name: pre-commit (all files)
         env:
-          SKIP: no-commit-to-branch,gitleaks,ruff-echo,ruff-format-echo,mypy-echo
+          SKIP: no-commit-to-branch,gitleaks,ruff-echo,ruff-format-echo,mypy-echo,ruff-fta-service,ruff-format-fta-service,mypy-fta-service
         run: uvx pre-commit run --all-files --show-diff-on-failure
 
       # safe.directory: the container user differs from the checkout owner, and git
@@ -191,6 +201,179 @@ jobs:
             -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$TRIVY_IMAGE" \
             image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 echo-service:ci
 
+  # ---------------------------------------------------------------- fta-service
+  fta-service-quality:
+    name: fta-service / lint, types, tests, contract
+    needs: changes
+    if: needs.changes.outputs.fta_service == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/fta-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/fta-service/uv.lock
+
+      - name: Install (locked)
+        run: uv sync --frozen
+
+      - name: ruff check
+        run: uv run --frozen ruff check --output-format=github .
+
+      - name: ruff format
+        run: uv run --frozen ruff format --check --diff .
+
+      - name: mypy (strict)
+        run: uv run --frozen mypy app tests
+
+      - name: Complexity report (radon)
+        run: uv run --frozen radon cc app --min C --total-average --show-complexity
+
+      - name: pytest (unit, golden, integration) + coverage gate
+        run: uv run --frozen pytest --cov-report=xml --cov-report=term --junitxml=junit.xml
+
+      # The committed contract must match the code; fta-web generates its types from it.
+      - name: OpenAPI contract is up to date
+        run: |
+          uv run --frozen python scripts/export_openapi.py "$RUNNER_TEMP/openapi.json"
+          diff -u openapi.json "$RUNNER_TEMP/openapi.json" \
+            || { echo "::error::openapi.json is stale. Run: uv run python scripts/export_openapi.py"; exit 1; }
+
+  fta-service-image:
+    name: fta-service / image build and scan
+    needs: changes
+    if: needs.changes.outputs.fta_service == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/fta-service
+          push: false
+          load: true
+          tags: fta-service:ci
+          cache-from: type=gha,scope=fta-service
+          cache-to: type=gha,mode=max,scope=fta-service
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name fta -p 8080:8080 fta-service:ci
+          for _ in $(seq 1 30); do curl -fsS localhost:8080/healthz && break; sleep 1; done
+          code="$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/v1/products)"
+          test "$code" = 401
+          curl -fsS localhost:8080/v1/rules/uk-ceta/620342 -H "Authorization: Bearer dev:ci@example.com" \
+            | grep -q '"rule_id":"UKCETA-62-01"'
+          docker rm -f fta
+
+      - name: Trivy gate (fail on fixable HIGH/CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 fta-service:ci
+
+  # ---------------------------------------------------------------- fta-web
+  fta-web-quality:
+    name: fta-web / lint, types, tests, contract
+    needs: changes
+    if: needs.changes.outputs.fta_web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/fta-web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/fta-web/package-lock.json
+
+      - name: Install (locked, no install scripts)
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: API types match the backend contract
+        run: npm run api:check
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Vitest + coverage gate
+        run: npm test
+
+      - name: Production build (bundle budget)
+        run: |
+          npm run build
+          size="$(cat dist/assets/index-*.js | gzip -c | wc -c)"
+          echo "Initial JS gzipped: $size bytes"
+          test "$size" -lt 307200 || { echo "::error::Initial JS exceeds 300 KB gzipped"; exit 1; }
+
+  fta-e2e:
+    name: fta / end-to-end (web + API containers)
+    needs: changes
+    if: needs.changes.outputs.fta_web == 'true' || needs.changes.outputs.fta_service == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/fta-web/package-lock.json
+
+      - name: Start the stack
+        run: docker compose -f infra/fta/compose.yaml up -d --build --wait
+
+      - name: Trivy gate on the web image
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 fta-fta-web
+
+      - name: Playwright smoke
+        working-directory: services/fta-web
+        env:
+          CI: "true"
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: services/fta-web/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -f infra/fta/compose.yaml logs --no-color | tail -200
+
   # ---------------------------------------------------------------- supply chain
   dependency-review:
     name: Dependency review
@@ -210,7 +393,16 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, hygiene, echo-quality, echo-image, dependency-review]
+    needs:
+      - changes
+      - hygiene
+      - echo-quality
+      - echo-image
+      - fta-service-quality
+      - fta-service-image
+      - fta-web-quality
+      - fta-e2e
+      - dependency-review
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

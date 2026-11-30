@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 CallNext = Callable[[Request], Awaitable[Response]]
 
 AI_PATHS = ("/v1/classify", "/v1/extract", "/v1/ask")
-UNLIMITED_PATHS = ("/healthz", "/version")
+UNLIMITED_PATHS = ("/healthz", "/health", "/version")
 MULTIPART = "multipart/form-data"
 SLOW_REQUEST_MS = 2000
 _AI_RATE_DIVISOR = 3

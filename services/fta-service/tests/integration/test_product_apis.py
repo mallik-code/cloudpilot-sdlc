@@ -181,4 +181,5 @@ def test_unknown_route_and_method(client: TestClient) -> None:
 
 def test_health_and_version(client: TestClient) -> None:
     assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/version").json()["service"] == "fta-service"

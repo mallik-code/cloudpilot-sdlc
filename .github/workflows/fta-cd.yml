@@ -1,0 +1,224 @@
+# FTA Benefit Navigator: continuous delivery to Cloud Run DEV only.
+#
+#   build (fta-service, fta-web) ──► deploy dev: 2 services × 2 regions
+#
+# - Same keyless pattern as cd.yml: GitHub OIDC -> Workload Identity Federation.
+# - Each image is built once and deployed by digest.
+# - Progressive rollout per service/region: new revision with no traffic, smoke-test its
+#   tag URL (health, /version reports this commit, auth enforced), then move traffic.
+# - Prod is deliberately absent until FTA is approved for production (issue #21).
+
+name: FTA CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/fta-service/**"
+      - "services/fta-web/**"
+      - "!services/fta-service/tests/**"
+      - "!services/fta-web/e2e/**"
+      - "!services/fta-web/src/**/*.test.ts"
+      - "!services/fta-web/src/**/*.test.tsx"
+      - "!services/**/*.md"
+      - ".github/workflows/fta-cd.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fta-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: us-central1-docker.pkg.dev
+
+jobs:
+  build:
+    name: Build and push ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        service: [fta-service, fta-web]
+    outputs:
+      fta-service: ${{ steps.result.outputs.fta-service }}
+      fta-web: ${{ steps.result.outputs.fta-web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud (keyless, via WIF)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+          token_format: access_token
+
+      - name: Log in to Artifact Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build metadata
+        id: meta
+        env:
+          PROJECT: ${{ vars.FTA_PROJECT_ID }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "repo=$REGISTRY/$PROJECT/cloudpilot/$SERVICE" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/${{ matrix.service }}
+          push: true
+          tags: ${{ steps.meta.outputs.repo }}:${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            BUILD_TIME=${{ steps.meta.outputs.build_time }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          provenance: mode=max
+          sbom: true
+
+      - name: Image reference (by digest)
+        id: result
+        env:
+          REPO: ${{ steps.meta.outputs.repo }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          echo "$SERVICE=$REPO@$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "### $SERVICE image: \`$REPO@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-dev:
+    name: dev / ${{ matrix.service }} (${{ matrix.region }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [fta-service, fta-web]
+        region: [us-central1, europe-west1]
+    env:
+      SERVICE: ${{ matrix.service }}
+      REGION: ${{ matrix.region }}
+      PROJECT: ${{ vars.FTA_PROJECT_ID }}
+      PROJECT_NUMBER: ${{ vars.FTA_PROJECT_NUMBER }}
+      IMAGE: ${{ matrix.service == 'fta-service' && needs.build.outputs.fta-service || needs.build.outputs.fta-web }}
+    steps:
+      - name: Authenticate to Google Cloud (keyless, via WIF)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      # Env vars go through a YAML file: values such as the JSON origin list contain commas.
+      - name: Runtime configuration
+        env:
+          BUCKET: ${{ vars.FTA_BUCKET }}
+          AUTH_DOMAIN: ${{ vars.FTA_FIREBASE_AUTH_DOMAIN }}
+          API_KEY: ${{ vars.FTA_FIREBASE_API_KEY }}
+          GOOGLE_SIGN_IN: ${{ vars.FTA_GOOGLE_SIGN_IN }}
+        run: |
+          web_us="https://fta-web-$PROJECT_NUMBER.us-central1.run.app"
+          web_eu="https://fta-web-$PROJECT_NUMBER.europe-west1.run.app"
+          if [ "$SERVICE" = fta-service ]; then
+            cat > env.yaml <<EOF
+          ENVIRONMENT: dev
+          AUTH_MODE: identity_platform
+          GCP_PROJECT_ID: "$PROJECT"
+          STORE_BACKEND: firestore
+          BLOB_BACKEND: gcs
+          GCS_BUCKET: "$BUCKET"
+          AI_BACKEND: vertex
+          VERTEX_LOCATION: global
+          VERTEX_MODEL_ID: gemini-3.8-flash
+          ALLOWED_ORIGINS: '["$web_us","$web_eu","http://localhost:5173"]'
+          EOF
+            echo "FLAGS=--cpu=1 --memory=1Gi --concurrency=40 --timeout=60 --max-instances=3 --service-account=${{ vars.FTA_SERVICE_RUNTIME_SA }}" >> "$GITHUB_ENV"
+          else
+            cat > env.yaml <<EOF
+          ENVIRONMENT: dev
+          AUTH_MODE: identity_platform
+          API_BASE_URL: "https://fta-service-$PROJECT_NUMBER.$REGION.run.app"
+          FIREBASE_API_KEY: "$API_KEY"
+          FIREBASE_AUTH_DOMAIN: "$AUTH_DOMAIN"
+          FIREBASE_PROJECT_ID: "$PROJECT"
+          GOOGLE_SIGN_IN: "${GOOGLE_SIGN_IN:-false}"
+          EOF
+            echo "FLAGS=--cpu=1 --memory=256Mi --concurrency=80 --max-instances=2 --service-account=${{ vars.FTA_WEB_RUNTIME_SA }}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Deploy revision with no traffic
+        id: deploy
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          # shellcheck disable=SC2086 # FLAGS is a deliberate word list
+          gcloud run deploy "$SERVICE" \
+            --project="$PROJECT" --region="$REGION" --image="$IMAGE" \
+            --env-vars-file=env.yaml $FLAGS \
+            --no-traffic --tag="$TAG" --cpu-boost --min-instances=0 \
+            --labels="app=fta,env=dev,git-sha=${GITHUB_SHA::7}" \
+            --quiet
+          URL="$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" \
+            --format=json | jq -r --arg t "$TAG" '.status.traffic[] | select(.tag == $t) | .url')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test the tagged revision
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$URL/health"
+          echo
+          if [ "$SERVICE" = fta-service ]; then
+            VERSION="$(curl -fsS "$URL/version")"
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$URL/v1/products")"
+            test "$code" = 401 || { echo "::error::API did not enforce sign-in ($code)"; exit 1; }
+          else
+            VERSION="$(curl -fsS "$URL/version.json")"
+            curl -fsS "$URL/config.js" | grep -q "identity_platform"
+            curl -fsS "$URL/products" | grep -q '<div id="root">'
+          fi
+          echo "$VERSION"
+          echo "$VERSION" | jq -e --arg sha "$GITHUB_SHA" '.git_sha == $sha' > /dev/null \
+            || { echo "::error::revision does not report $GITHUB_SHA"; exit 1; }
+
+      - name: Shift 100% of traffic to the new revision
+        env:
+          TAG: ${{ steps.deploy.outputs.tag }}
+        run: |
+          gcloud run services update-traffic "$SERVICE" \
+            --project="$PROJECT" --region="$REGION" --to-tags="$TAG=100" --quiet
+          LIVE="$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" \
+            --format='value(status.url)')"
+          {
+            echo "### dev / $SERVICE ($REGION)"
+            echo "- revision tag: \`$TAG\`"
+            echo "- live URL: $LIVE"
+          } >> "$GITHUB_STEP_SUMMARY"
